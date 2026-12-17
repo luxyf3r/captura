@@ -1,0 +1,6 @@
+# build output
+captura
+*.o
+
+# headers fetched by scripts/fetch-deps.sh
+.deps/

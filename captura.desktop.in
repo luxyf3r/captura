@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Captura
+GenericName=Captura de pantalla
+Comment=Selecciona un área, anótala y cópiala o guárdala
+Exec=@BIN@
+Icon=applets-screenshooter
+Terminal=false
+Categories=Utility;Graphics;
+Keywords=screenshot;captura;pantalla;
