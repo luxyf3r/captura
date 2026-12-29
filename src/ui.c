@@ -7,6 +7,7 @@
 #define BTN_D 34.0
 #define BTN_GAP 6.0
 #define HANDLE_R 4.5
+#define EDGE_TOL 5.0      /* how far from an edge still grabs it */
 
 static const Rgb ACCENT = {0.45, 0.0, 0.60};
 static const Rgb ACCENT_HI = {0.62, 0.20, 0.80};
@@ -34,7 +35,7 @@ static const char *TIPS[BUTTON_COUNT] = {
     [T_COUNTER] = "Contador  (N)",
     [T_PIXEL] = "Pixelar  (B)",
     [T_INVERT] = "Invertir colores  (I)",
-    [T_MOVE] = "Mover selecci\xc3\xb3n  (Espacio)",
+    [T_MOVE] = "Mover selecci\xc3\xb3n  (Espacio / mantener Ctrl)",
     [B_UNDO] = "Deshacer  (Ctrl+Z)",
     [B_REDO] = "Rehacer  (Ctrl+Y)",
     [B_COPY] = "Copiar  (Ctrl+C / Enter)",
@@ -133,6 +134,16 @@ int ui_handle_hit(App *a, double x, double y)
     for (int i = 0; i < 8; i++) {
         Pt p = handle_pt(a->sel, i);
         if (fabs(x - p.x) <= 8 && fabs(y - p.y) <= 8) return i;
+    }
+    /* Anywhere else along an edge acts as that edge's middle handle. */
+    Rect s = a->sel;
+    if (x >= s.x && x <= s.x + s.w) {
+        if (fabs(y - s.y) <= EDGE_TOL) return 1;
+        if (fabs(y - s.y - s.h) <= EDGE_TOL) return 5;
+    }
+    if (y >= s.y && y <= s.y + s.h) {
+        if (fabs(x - s.x - s.w) <= EDGE_TOL) return 3;
+        if (fabs(x - s.x) <= EDGE_TOL) return 7;
     }
     return -1;
 }
@@ -359,7 +370,7 @@ static void label(App *a, cairo_t *cr, double x, double y, const char *txt, bool
 static void draw_button(App *a, cairo_t *cr, int i)
 {
     Pt p = btn_pos[i];
-    bool active = i < TOOL_COUNT && a->tool == (Tool)i;
+    bool active = i < TOOL_COUNT && tool_now(a) == (Tool)i;
     bool hover = a->hover_btn == i;
     cairo_arc(cr, p.x, p.y, BTN_D / 2, 0, 2 * M_PI);
     if (active) cairo_set_source_rgb(cr, 1, 1, 1);

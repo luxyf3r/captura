@@ -7,7 +7,8 @@ except what must outlive it (the `xclip` clipboard server, a pinned window).
 ## Flow
 
 1. **Freeze**: the root window is copied into an RGB24 Cairo image (`shot`)
-   *before* any window is mapped.
+   *before* the overlay is mapped. If a fullscreen app is on top, the compositor
+   is first made to take the screen back (see "Fullscreen games" below).
 2. **Overlay**: a fullscreen override-redirect window is mapped and the
    keyboard and pointer are grabbed (retried for ~1 s, because the window
    manager may still hold the keyboard while the hotkey is down).
@@ -41,6 +42,7 @@ exported image. `shape_render` takes the target and an offset for that reason.
 |---|---|
 | `src/app.h` | shared types (`App`, `Shape`, tools and buttons) |
 | `src/main.c` | setup, event loop, input state machine (`Mode`), keyboard shortcuts |
+| `src/freeze.c` | the screen copy, and forcing compositing over fullscreen games |
 | `src/shapes.c` | annotation storage, undo/redo, drawing every shape, measurement labels |
 | `src/ui.c` | button layout (row + column, or rings for small selections), vector icons, handles, colour ring, tooltips |
 | `src/output.c` | final render, clipboard (`xclip`), save, open, pin window |
@@ -57,6 +59,15 @@ exported image. `shape_render` takes the target and an offset for that reason.
   something else takes the clipboard.
 - **Pin** forks a child that must *not* use the parent's X connection: it
   closes the inherited socket and opens its own display.
+- **Fullscreen games**: in exclusive fullscreen (`_NET_WM_BYPASS_COMPOSITOR`) a
+  game flips its own buffers to the screen, and reading the root races with its
+  drawing: freshly cleared tiles come out as black bands. `freeze.c` maps an
+  invisible 1x1 window above it, which makes the compositor redirect the game
+  again, and waits `SETTLE_MS`. The pixel stays mapped until exit. A GPU-side
+  copy (`XCopyArea` to a pixmap) does not avoid the race.
+- **Held Ctrl** borrows the move tool: `tool_now()` is the tool in effect,
+  `a->tool` the chosen one, which never changes. The flag is refreshed from
+  every mouse event's state, so a missed key release cannot leave it stuck.
 - **Undo history**: shapes past `nshapes` up to `nhistory` are the redo stack;
   pushing a new shape frees them.
 
@@ -70,7 +81,7 @@ and only falls back to `.deps` when the system headers are missing.
 ## Testing headless
 
 Everything can be driven inside a virtual X server, without touching the real
-screen: run `Xvfb :77`, start captura with `DISPLAY=:77`, inject mouse and
+screen: run `Xvfb :77` (or `Xephyr :77`, which shows it in a window), start captura with `DISPLAY=:77`, inject mouse and
 keys with XTEST (python-xlib `Xlib.ext.xtest`), grab frames with
 `import -display :77 -window root`, and read the result with
 `xclip -selection clipboard -t image/png -o`.

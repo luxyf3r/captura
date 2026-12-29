@@ -67,6 +67,7 @@ typedef struct {
     Pt press, mouse;
     Rect sel_at_press;
     bool shift;
+    bool ctrl;         /* held: any drag moves the selection, whatever the tool */
 
     Tool tool;
     Rgb color;
@@ -81,6 +82,9 @@ typedef struct {
 
     bool quit;
 } App;
+
+/* freeze.c */
+cairo_surface_t *freeze_screen(App *a);
 
 /* shapes.c */
 void shape_free(Shape *s);
@@ -115,6 +119,7 @@ void config_load(App *a);
 void config_save(App *a);
 
 double now_s(void);
+Tool tool_now(const App *a);
 Rect rect_norm(Pt a, Pt b);
 
 #endif

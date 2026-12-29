@@ -68,7 +68,8 @@ mouse sobre un botón se ve su nombre y su atajo.
 
 | Tecla o acción | Qué hace |
 |---|---|
-| Arrastrar | Seleccionar un área. Las esquinas y los bordes la agrandan; sin herramienta, arrastrar dentro la mueve |
+| Arrastrar | Seleccionar un área. Las esquinas y cualquier punto de los bordes cambian su tamaño; sin herramienta, arrastrar dentro la mueve |
+| `Ctrl` + arrastrar | Mover la selección sin cambiar de herramienta |
 | `P` `D` `A` `R` `F` `C` | Lápiz, línea, flecha, rectángulo, rectángulo relleno, círculo |
 | `M` `T` `N` `B` `I` | Marcador, texto, contador, pixelar, invertir colores |
 | `Espacio` | Herramienta para mover la selección |

@@ -47,6 +47,12 @@ static Rect clamp_rect(App *a, Rect r)
     return r;
 }
 
+/* The tool in effect: holding Ctrl borrows "move" without changing a->tool. */
+Tool tool_now(const App *a)
+{
+    return a->ctrl && a->has_sel ? T_MOVE : a->tool;
+}
+
 /* ---------------- setup ---------------- */
 
 static bool grab_input(App *a)
@@ -78,20 +84,14 @@ static bool setup(App *a)
     a->W = DisplayWidth(a->dpy, a->scr);
     a->H = DisplayHeight(a->dpy, a->scr);
 
-    cairo_surface_t *rs = cairo_xlib_surface_create(a->dpy, a->root, a->visual, a->W, a->H);
-    a->shot = cairo_image_surface_create(CAIRO_FORMAT_RGB24, a->W, a->H);
-    cairo_t *cr = cairo_create(a->shot);
-    cairo_set_source_surface(cr, rs, 0, 0);
-    cairo_paint(cr);
-    cairo_destroy(cr);
-    cairo_surface_destroy(rs);
+    a->shot = freeze_screen(a);
     a->base = cairo_image_surface_create(CAIRO_FORMAT_RGB24, a->W, a->H);
     a->frame = cairo_image_surface_create(CAIRO_FORMAT_RGB24, a->W, a->H);
 
     XSetWindowAttributes at = {0};
     at.override_redirect = True;
     at.background_pixmap = None;
-    at.event_mask = ExposureMask | KeyPressMask | ButtonPressMask | ButtonReleaseMask | PointerMotionMask;
+    at.event_mask = ExposureMask | KeyPressMask | KeyReleaseMask | ButtonPressMask | ButtonReleaseMask | PointerMotionMask;
     a->win = XCreateWindow(a->dpy, a->root, 0, 0, a->W, a->H, 0, CopyFromParent, InputOutput,
                            a->visual, CWOverrideRedirect | CWBackPixmap | CWEventMask, &at);
     XStoreName(a->dpy, a->win, "Captura");
@@ -262,6 +262,7 @@ static void update_cursor(App *a)
     else if (a->mode == M_SEL_RESIZE) c = a->cur_size[a->handle];
     else if (a->mode != M_IDLE) c = a->cur_cross;
     else if (a->hover_btn >= 0) c = a->cur_hand;
+    else if (a->has_sel && a->ctrl) c = a->cur_move;
     else if ((h = ui_handle_hit(a, a->mouse.x, a->mouse.y)) >= 0) c = a->cur_size[h];
     else if (a->has_sel && (a->tool == T_NONE || a->tool == T_MOVE) && in_rect(a->sel, a->mouse.x, a->mouse.y))
         c = a->cur_move;
@@ -271,10 +272,25 @@ static void update_cursor(App *a)
     }
 }
 
+static void set_ctrl(App *a, bool down)
+{
+    if (a->ctrl == down) return;
+    a->ctrl = down;
+    a->dirty = true;    /* the toolbar highlights the tool in effect */
+    update_cursor(a);
+}
+
+static bool is_ctrl_key(XKeyEvent *e)
+{
+    KeySym ks = XLookupKeysym(e, 0);
+    return ks == XK_Control_L || ks == XK_Control_R;
+}
+
 static void on_press(App *a, XButtonEvent *e)
 {
     a->mouse = a->press = (Pt){e->x, e->y};
     a->shift = e->state & ShiftMask;
+    a->ctrl = e->state & ControlMask;
     if (e->button == 4 || e->button == 5) {
         change_width(a, e->button == 4 ? 1 : -1);
         return;
@@ -296,7 +312,9 @@ static void on_press(App *a, XButtonEvent *e)
     commit_text(a);
     a->sel_at_press = a->sel;
     int h = ui_handle_hit(a, e->x, e->y);
-    if (h >= 0) {
+    if (a->has_sel && a->ctrl) {
+        a->mode = M_SEL_MOVE;
+    } else if (h >= 0) {
         a->mode = M_SEL_RESIZE;
         a->handle = h;
     } else if (!a->has_sel || a->tool == T_NONE || a->tool == T_MOVE) {
@@ -333,6 +351,7 @@ static void on_motion(App *a, XMotionEvent *e)
 {
     a->mouse = (Pt){e->x, e->y};
     a->shift = e->state & ShiftMask;
+    set_ctrl(a, e->state & ControlMask);
     double dx = e->x - a->press.x, dy = e->y - a->press.y;
     switch (a->mode) {
     case M_SEL_CREATE:
@@ -436,6 +455,10 @@ static void text_append(App *a, const char *s, int len)
 
 static void on_key(App *a, XKeyEvent *e)
 {
+    if (is_ctrl_key(e)) {
+        set_ctrl(a, true);
+        return;
+    }
     char buf[64];
     KeySym ks = NoSymbol;
     Status st;
@@ -533,6 +556,7 @@ int main(void)
             case ButtonRelease: on_release(a, &ev.xbutton); break;
             case MotionNotify: on_motion(a, &ev.xmotion); break;
             case KeyPress: on_key(a, &ev.xkey); break;
+            case KeyRelease: if (is_ctrl_key(&ev.xkey)) set_ctrl(a, false); break;
             }
         }
         if (a->quit) break;
